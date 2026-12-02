@@ -15,6 +15,7 @@ from textproc import (clean_text, classify, card_kind, is_ad, matches_filter, DA
                       region_ok, card_decision, carry_source_photos, complete_alert, alert_from_image, is_place_only, headline,
                       series_key, series_keys, ALL_REGIONS, news_rubric, with_rubric)
 import vkid   # FIX-12: фото новостей — ключом админа (VK ID), иначе ВК не показывает их на стене
+import tgpost   # 02.12: те же посты — в Telegram-каналы (группы с полем tg в config.yaml), через мост telegram.api
 try:  # 27.11 крео-бот: личка боту и лента постов пишутся в файлы (creo_hook), ошибки там глушатся — тревоги не задерживает
     import creo_hook
 except Exception:
@@ -157,9 +158,17 @@ class Bot:
     def apply_secrets(self, secrets):
         self.secrets = secrets
         self.max = MAX(secrets.get("max_token", ""))
+        # 02.12: Telegram. Свой пробный режим (tg_dry_run, по умолчанию включён) — ВК может стоять на паузе, а TG работать.
+        # Ключ ВК для TG не нужен: группа с tg работает, даже если ключа ВК нет (во ВК тогда не пишем).
+        tcfg = self.cfg.get("telegram") or {}
+        self.tg_dry = bool(secrets.get("tg_dry_run", True))
+        self.tgs = None
+        if secrets.get("tg_token") and tcfg.get("enabled", True):
+            self.tgs = tgpost.Sender(tgpost.TG(secrets["tg_token"], tcfg.get("api")), self.tg_dry,
+                                     fetch=self.fetch_image)
         vk = secrets.get("vk", {})
-        # работают только включённые группы, для которых введён ключ
-        self.groups = [g for g in self.cfg["groups"] if g.get("enabled") and vk.get(g["slug"])]
+        # работают только включённые группы, для которых введён ключ ВК (или есть канал TG и токен TG — 02.12)
+        self.groups = [g for g in self.cfg["groups"] if g.get("enabled") and (vk.get(g["slug"]) or (g.get("tg") and self.tgs))]
         off = [g["slug"] for g in self.cfg["groups"] if g.get("enabled") and not vk.get(g["slug"])]
         if off:
             log.warning("нет ключа ВК для: %s — эти группы пропускаю", ", ".join(off))
@@ -196,7 +205,13 @@ class Bot:
         return link or None
 
     # --- публикация
-    def post(self, g, text, attachment=None):
+    def post(self, g, text, attachment=None, tg_photos=(), tg=True):
+        """Пост в группу ВК и (02.12) в её Telegram-канал (поле tg в config.yaml). В TG уходит раньше и в своей очереди:
+        ошибка или пауза ВК его не задерживает. Карточек ВК в TG нет — там пост текстом; фото — из MAX (tg_photos)."""
+        if tg and g.get("tg") and self.tgs:
+            self.tgs.put(g["tg"], g["tg"], text, list(tg_photos or []), g.get("tg_sign", ""))
+        if not self.secrets.get("vk", {}).get(g["slug"]):
+            return
         if self.dry:
             log.info("[ПРОБНО] %s <- %s%s", g["vk"], text.replace("\n", " / ")[:120], f"  +{attachment}" if attachment else "")
             return
@@ -511,18 +526,24 @@ class Bot:
                         # Карточку решает первый регион, как раньше.
                         for skey in skeys[1:]:
                             card_decision(self.state.d["cards"].setdefault(skey, {}), ck, now, self.rules, full)
+                tg_urls = []
                 if not att and carry_source_photos(kind, self.rules, full):   # плашки оповещений из MAX не переносим, фото новостей — да
-                    photos = self.media_attachments(g, atts)
+                    tg_urls = [u for u in (((a.get("payload") or {}).get("url")) for a in atts if a.get("type") == "image") if u][:4]
+                    photos = self.media_attachments(g, atts) if self.secrets.get("vk", {}).get(g["slug"]) else []
                     if photos:
                         try:
-                            self.post(g, text_vk, ",".join(photos))
+                            self.post(g, text_vk, ",".join(photos), tg_photos=tg_urls)
                             if news_like:
                                 self.remember_text(g["slug"], text_vk)
                             continue
                         except Exception as e:
                             log.warning("пост с фото в %s не прошёл (%s) — фото для этой группы отключаю, публикую текстом", g["vk"], e)
                             self.state.d["media_off"][g["slug"]] = str(e)[:200]
-                self.post(g, text_vk, att)
+                            self.post(g, text_vk, att, tg=False)   # в TG пост уже ушёл
+                            if news_like:
+                                self.remember_text(g["slug"], text_vk)
+                            continue
+                self.post(g, text_vk, att, tg_photos=tg_urls)
                 if news_like:
                     self.remember_text(g["slug"], text_vk)
             except Exception as e:
@@ -544,7 +565,7 @@ class Bot:
                     f"В нашем канале в MAX пишем раньше и подробнее: где именно, куда летит, фото и видео очевидцев.\n\n"
                     f"Подписывайтесь: https://{g['max']}")
             try:
-                self.post(g, text)
+                self.post(g, text, tg=False)   # перелив в MAX — только во ВК
                 if not self.dry:   # пробный прогон не «съедает» сегодняшний пост-перелив
                     self.state.d["promo"][g["slug"]] = today
             except Exception as e:
@@ -603,7 +624,7 @@ class Bot:
             if not due:
                 continue
             try:
-                self.post(g, self.SHARE_TEXT, att)
+                self.post(g, self.SHARE_TEXT, att, tg=False)
                 if not self.dry:
                     last[g["slug"]] = now.date().isoformat()
             except Exception as e:
@@ -678,6 +699,9 @@ class Bot:
         self.apply_fixes()   # FIX-14
         self.resolve_chats()
         log.info("старт: %d групп, %d каналов видно%s", len(self.groups), len(self.chat_to_source), " (ПРОБНЫЙ РЕЖИМ)" if self.dry else "")
+        tgc = [g["tg"] for g in self.groups if g.get("tg")]
+        if tgc:
+            log.info("Telegram: %s%s", ", ".join(tgc), (" (ПРОБНЫЙ РЕЖИМ TG)" if self.tg_dry else "") if self.tgs else " — токен TG не задан, не публикую")
         secrets_mtime = os.path.getmtime(SECRETS_FILE) if os.path.exists(SECRETS_FILE) else 0
         # FIX-28 (02.11): дважды за день (11:57–13:29 и после 18:30) бот работал, но из MAX не приходило ни одного
         # события, пока его не перезапустили. Теперь: тишина MAX_STALL — новое соединение с тем же marker (то же, что
