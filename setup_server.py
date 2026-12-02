@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import requests, yaml
 
 import vkid   # FIX-12: вход администратора через VK ID — для фото новостей во ВК
+import tgpost   # 02.12: Telegram — проверка токена и каналов
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SECRETS_FILE = os.environ.get("RADAR_SECRETS", "/etc/radar-bot/secrets.json")
@@ -71,6 +72,27 @@ def check_max(token):
         return True, f"{name} (@{me.get('username', '')})", links
     except Exception as e:
         return False, f"не удалось проверить: {e}", []
+
+
+def check_tg(token, channels):
+    """02.12: токен TG-бота и права в каналах. Запросы идут через мост (config.yaml: telegram.api)."""
+    if not token:
+        return None, "токен не задан", {}
+    tg = tgpost.TG(token, (cfg().get("telegram") or {}).get("api"), timeout=8)
+    try:
+        me = tg.me()
+    except Exception as e:
+        return False, f"не удалось проверить: {tg.hide(e)}"[:200], {}
+    out = {}
+    for ch in channels:
+        try:
+            c = tg.chat(ch)
+            m = tg.call("getChatMember", {"chat_id": ch, "user_id": me["id"]}, tries=1)
+            ok = m.get("status") == "creator" or (m.get("status") == "administrator" and m.get("can_post_messages"))
+            out[ch] = (bool(ok), f"«{c.get('title', ch)}»: " + ("бот админ, может публиковать" if ok else "бот не админ или нет права «Публикация сообщений»"))
+        except Exception as e:
+            out[ch] = (False, f"{ch}: {tg.hide(e)}"[:200])
+    return True, f"@{me.get('username', '')}", out
 
 
 def check_vk(g, token):
@@ -153,9 +175,19 @@ def page(key, msg=""):
                    f"<p class=small>{mark(ok)} ВК: {html.escape(text)} &nbsp; {mark(seen if mok else None)} "
                    f"MAX-канал {html.escape(g['source'])}: {'бот видит канал' if seen else 'появится после первого поста в канале (бот должен быть админом)' if mok else 'проверю после токена'}</p>"
                    + "</div>")
+    tgch = [g["tg"] for g in groups if g.get("tg")]
+    tok, ttext, tchans = check_tg(s.get("tg_token", ""), tgch)
+    out.append("<h2>2а. Telegram</h2><div class=card>"
+               "<label>Токен Telegram-бота (из @BotFather, вида 123456:ABC…)</label>"
+               f"<input type=password name=tg_token autocomplete=off placeholder='{'задан — вставьте новый, чтобы заменить' if s.get('tg_token') else 'вставьте токен'}'>"
+               f"<p>{mark(tok)} {html.escape(ttext)}</p>"
+               + "".join(f"<p class=small>{mark(ok)} {html.escape(t)}</p>" for ok, t in tchans.values())
+               + "<p class=small>Каналы: " + html.escape(", ".join(tgch) or "нет") + " (бот TG должен быть админом с правом «Публикация сообщений»)</p>"
+               f"<label><input type=checkbox name=tg_dry_run {'checked' if s.get('tg_dry_run', True) else ''}> "
+               "Пробный режим Telegram — в TG ничего не публиковать, только журнал</label></div>")
     dry = s.get("dry_run", False)
     out.append(f"<h2>3. Режим</h2><div class=card><label><input type=checkbox name=dry_run {'checked' if dry else ''}> "
-               "Пробный режим — ничего не публиковать, только писать в журнал, что бот выложил бы</label></div>")
+               "Пробный режим ВКонтакте — во ВК ничего не публиковать, только писать в журнал, что бот выложил бы</label></div>")
     out.append("<p><button>Сохранить и проверить</button></p></form>")
     vok, vtext = vkid.status()
     out.append("<h2>4. Фото новостей — вход администратора через VK ID</h2><div class=card>"
@@ -244,6 +276,9 @@ class H(BaseHTTPRequestHandler):
         s.setdefault("vk", {})
         if form.get("max_token", "").strip():
             s["max_token"] = form["max_token"].strip()
+        if form.get("tg_token", "").strip():
+            s["tg_token"] = form["tg_token"].strip()
+        s["tg_dry_run"] = "tg_dry_run" in form
         for k, v in form.items():
             if k.startswith("vk_") and v.strip():
                 s["vk"][k[3:]] = v.strip()
