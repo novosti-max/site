@@ -116,17 +116,15 @@ elif [ ! -f "$REP" ] || ! grep -q "не проверяется" "$REP"; then
   echo "$(date '+%F %T') Сейчас новое правило не проверяется: папки shadow/ с файлами нет." > "$REP"
 fi
 # Разовая проверка доступа к Telegram (02.12, план «MAX → TG»): достаёт ли сервер до api.telegram.org.
-# Ничего не отправляет, ключей нет. Отчёт rb-tgcheck.txt рядом с rb-status.txt, раз в 10 мин, в фоне. Убрать после ответа.
+# Ничего не отправляет, ключей нет. Отчёт rb-tgcheck.txt рядом с rb-status.txt, раз в 10 мин. Убрать после ответа.
+# Без фона: фоновый процесс systemd убивает вместе с radar-status.service. Каждый запрос не дольше 5 с (всего ≤ 15 с).
 TG=$(dirname "$OUT")/rb-tgcheck.txt
 if [ ! -f "$TG" ] || [ -n "$(find "$TG" -mmin +10)" ]; then
-  setsid bash -c '
-    {
-      date "+%F %T"
-      for u in https://api.telegram.org/ https://core.telegram.org/ https://t.me/; do
-        echo "$u -> $(curl -sS -o /dev/null -m 10 -w "%{http_code} за %{time_total}с (подключение %{time_connect}с, TLS %{time_appconnect}с)" "$u" 2>&1)"
-      done
-      echo "api.telegram.org только IPv4 -> $(curl -4 -sS -o /dev/null -m 10 -w "%{http_code}" https://api.telegram.org/ 2>&1)"
-      echo "для сравнения api.vk.ru -> $(curl -sS -o /dev/null -m 10 -w "%{http_code} за %{time_total}с" https://api.vk.ru/ 2>&1)"
-    } > "$0.tmp" 2>&1; mv "$0.tmp" "$0"' "$TG" >/dev/null 2>&1 < /dev/null 7>&- 8>&- 9>&- &
+  {
+    date '+%F %T'
+    echo "api.telegram.org -> $(curl -sS -o /dev/null -m 5 -w '%{http_code} за %{time_total}с (подключение %{time_connect}с, TLS %{time_appconnect}с)' https://api.telegram.org/ 2>&1 | tr '\n' ' ')"
+    echo "api.telegram.org только IPv4 -> $(curl -4 -sS -o /dev/null -m 5 -w '%{http_code} за %{time_total}с' https://api.telegram.org/ 2>&1 | tr '\n' ' ')"
+    echo "для сравнения api.vk.ru -> $(curl -sS -o /dev/null -m 5 -w '%{http_code} за %{time_total}с' https://api.vk.ru/ 2>&1 | tr '\n' ' ')"
+  } > "$TG.tmp" 2>&1; mv "$TG.tmp" "$TG"
 fi
 exit 0
