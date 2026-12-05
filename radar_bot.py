@@ -552,6 +552,16 @@ class Bot:
             self.state.d["seen"] = (self.state.d["seen"] + [mid])[-500:]
         self.state.save()
 
+    def dry_once(self, key):
+        """FIX-64 (05.12): в пробном режиме ВК «Перешлите родным» и перелив не отмечаются как вышедшие — и писались в
+        журнал на каждом круге (раз в ~30 с по 8 групп), вытесняя из rb-status всё остальное (05.12: ошибки TG не видно).
+        Теперь в пробном режиме такая строка пишется один раз в сутки на группу."""
+        seen = self.__dict__.setdefault("_dry_keys", set())
+        if key in seen:
+            return False
+        seen.add(key)
+        return True
+
     def promo(self):
         """Раз в день в каждой группе — пост с приглашением в MAX (единственный пост со ссылкой)."""
         now = dt.datetime.now(self.tz)
@@ -560,6 +570,8 @@ class Bot:
         today = now.date().isoformat()
         for g in self.groups:
             if self.state.d["promo"].get(g["slug"]) == today:
+                continue
+            if self.dry and not self.dry_once(("promo", g["slug"], today)):   # FIX-64
                 continue
             text = (f"🔔 Хотите узнавать об опасности первыми?\n\n"
                     f"В нашем канале в MAX пишем раньше и подробнее: где именно, куда летит, фото и видео очевидцев.\n\n"
@@ -622,6 +634,8 @@ class Bot:
                 days = (now.date() - dt.date.fromisoformat(prev)).days
                 due = days >= every and now.hour >= int(self.rules.get("share_hour", 12))
             if not due:
+                continue
+            if self.dry and not self.dry_once(("share", g["slug"], now.date().isoformat())):   # FIX-64
                 continue
             try:
                 self.post(g, self.SHARE_TEXT, att, tg=False)
