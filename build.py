@@ -210,7 +210,10 @@ def build():
     # файлы, которые должны лежать в корне сайта (подтверждения Яндекса/Google и т.п.)
     if (SRC / "root").exists():
         for f in (SRC / "root").iterdir():
-            shutil.copy(f, OUT / f.name)
+            if f.is_dir():   # отдельные страницы вне медиакита, например /trevogi/
+                shutil.copytree(f, OUT / f.name)
+            else:
+                shutil.copy(f, OUT / f.name)
     if (DATA / "ava").exists():
         shutil.copytree(DATA / "ava", OUT / "assets" / "ava")
 

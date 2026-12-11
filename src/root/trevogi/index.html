@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Тревоги твоего города</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--card:#141d2f;--line:#24304a;--ink:#f2f5fa;--mute:#9aa7bf;--red:#ff3b3b;--red2:#ff6b5b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,-apple-system,sans-serif;overflow-x:clip}
+a{color:inherit}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:radial-gradient(120% 90% at 50% 0%,#3a0f16 0%,var(--bg) 70%);padding:40px 0 28px;text-align:center}
+.bell{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;background:var(--red);display:grid;place-items:center;box-shadow:0 0 0 10px rgba(255,59,59,.15),0 0 0 22px rgba(255,59,59,.07);animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 14px rgba(255,59,59,.2),0 0 0 30px rgba(255,59,59,.05)}}
+h1{font-size:clamp(32px,8vw,46px);line-height:1.05;margin:0 0 10px;font-weight:800}
+.lead{color:var(--mute);margin:0 auto 22px;max-width:30em}
+.search{position:relative;max-width:520px;margin:0 auto}
+.search input{width:100%;height:56px;border-radius:16px;border:2px solid var(--line);background:#0f1729;color:var(--ink);font:600 17px Manrope,sans-serif;padding:0 18px 0 48px;outline:none}
+.search input:focus{border-color:var(--red)}
+.search svg{position:absolute;left:16px;top:17px}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="bell"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3a1.5 1.5 0 0 0-3 0v1.16A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg></div>
+    <h1>Тревоги твоего города</h1>
+    <p class="lead">Найди свой город и подпишись в MAX. Тревогу, опасность БПЛА и отбой публикуют сразу после объявления.</p>
+    <div class="search">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#9aa7bf" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Напиши свой город" autocomplete="off" aria-label="Поиск города">
+    </div>
+  </div>
+</header>
+
+<style>
+.list{padding:18px 0 8px}
+.row{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:10px}
+.row b{display:block;font-size:19px;font-weight:800;line-height:1.2}
+.row small{display:block;color:var(--mute);font-weight:500;font-size:13px;margin-top:2px}
+.sub{display:flex;align-items:center;gap:12px;margin-top:12px;background:var(--red);color:#fff;text-decoration:none;border-radius:12px;padding:10px 14px;min-height:56px}
+.sub:hover{background:#ff5252}.sub:focus-visible,.nws:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.sub svg{flex:none}
+.sub span{flex:1;line-height:1.25}
+.sub strong{display:block;font-size:16px;font-weight:800}
+.sub em{display:block;font-style:normal;font-size:13px;opacity:.9}
+.sub i{font-style:normal;font-size:22px;font-weight:800}
+.nws{display:inline-block;margin-top:10px;color:var(--mute);font-size:14px;font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:6px 0}
+.empty{display:none;text-align:center;color:var(--mute);padding:10px 0 4px}
+</style>
+<main class="wrap">
+  <div class="list" id="list"></div>
+  <p class="empty" id="empty">Такого города пока нет в списке — подпишись на «Радар ПЛЮС 24/7» ниже, там все регионы.</p>
+</main>
+
+<style>
+.all{background:linear-gradient(135deg,#ff3b3b,#c81d2a);margin:8px 0 0;padding:30px 0;text-align:center}
+.all h2{margin:0 0 6px;font-size:26px;line-height:1.1}
+.all p{margin:0 0 16px;opacity:.92}
+.btn{display:inline-flex;align-items:center;justify-content:center;border-radius:14px;font-weight:800;text-decoration:none}
+.all .btn{white-space:normal;text-align:center;background:#fff;color:#c81d2a;min-height:56px;font-size:17px;padding:10px 24px;max-width:100%}
+.foot{color:var(--mute);font-size:14px;text-align:center;padding:22px 16px 34px}
+.foot a{color:var(--ink)}
+</style>
+<section class="all">
+  <div class="wrap">
+    <h2>Нет своего города?</h2>
+    <p>«Радар ПЛЮС 24/7» — тревоги и отбой по всем регионам России.</p>
+    <a class="btn" href="https://max.ru/channel_radar_plus_bpla">Подписаться на «Радар ПЛЮС 24/7» →</a>
+  </div>
+</section>
+<p class="foot">В опасности звоните 112.</p>
+
+<script>
+{
+const R='https://max.ru/';
+// [город, подпись/синонимы для поиска, радар, новости]
+const C=[
+['Москва','','club7247','channel_moscow_smi24','Радар Москва и МО'],
+['Подмосковье','Московская область, Мытищи, Химки, Балашиха, Подольск, Королёв, Люберцы, Одинцово, Красногорск, Электросталь','channel_radar_msk','channel_moscow_smi24','Радар Московская область'],
+['Домодедово','аэропорт','channel_radar_domodedovo','channel_moscow_smi24','Радар Домодедово'],
+['Санкт-Петербург','Питер, СПб, Ленинградская область','novostniknovo','channel_sbptoday','Радар Питер и ЛО'],
+['Казань','','channel_radar_kazan','','Радар Казань 16'],
+['Нижнекамск и Татарстан','Набережные Челны, Альметьевск, Елабуга, Зеленодольск','channel_radar_nizhnekamsk','','Радар Нижнекамск и Татарстан'],
+['Ярославль','Рыбинск, Ярославская область','yaroslavl_news_max','','Радар Ярославль 76'],
+['Тверь','Тверская область','club7186','','Радар Тверь 69'],
+['Липецк','Елец, Липецкая область','club7190','','Радар Липецк и область'],
+['Саратов, Энгельс','Балаково, Саратовская область','saratov_news_max','','Радар Саратов • Энгельс'],
+['Тамбов','Мичуринск, Котовск, Тамбовская область','channel_radar_tambov','','Радар Тамбов и область'],
+['Пермь','Березники, Пермский край','club7173','','Радар Пермь 59'],
+['Волгоград','Волжский, Волгоградская область','club7179','','Радар Волгоград 34'],
+['Самара','Сызрань, Новокуйбышевск, Самарская область','club7174','','Радар Самара и область'],
+['Тольятти','','public217571490','','Радар Тольятти 63'],
+['Рязань','Рязанская область','RiazanLive_info_max','','Радар Рязань 62'],
+['Воронеж','Воронежская область','channel_radar_voronezh','','Радар Воронеж и область'],
+['Нижний Новгород','Дзержинск, Арзамас, Нижегородская область','club7170','','Радар Нижний Новгород 52']
+];
+const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]+/g,' ').trim();
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const list=document.getElementById('list'),empty=document.getElementById('empty'),q=document.getElementById('q');
+const bell='<svg width="26" height="26" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3a1.5 1.5 0 0 0-3 0v1.16A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg>';
+list.innerHTML=C.map(([n,a,r,nw,cn])=>`<div class="row"><b>${esc(n)}</b>${a?`<small>${esc(a)}</small>`:''}`+
+ `<a class="sub" href="${R}${r}">${bell}<span><strong>Подписаться на тревоги</strong><em>канал «${esc(cn)}» в MAX</em></span><i>→</i></a>`+
+ (nw?`<a class="nws" href="${R}${nw}">Ещё новости города: «${nw==='channel_sbptoday'?'Питер и область':'Москва и область'}» →</a>`:'')+`</div>`).join('');
+const rows=[...list.children],keys=C.map(c=>norm(c[0]+' '+c[1]));
+q.addEventListener('input',()=>{const v=norm(q.value);let n=0;
+ rows.forEach((el,i)=>{const ok=!v||keys[i].split(' ').some(w=>w.startsWith(v))||keys[i].includes(v);el.style.display=ok?'':'none';if(ok)n++});
+ empty.style.display=n?'none':'block';});
+}
+</script>
+</body>
+</html>
