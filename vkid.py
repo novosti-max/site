@@ -141,6 +141,12 @@ def status():
     return True, f"вход {when} (VK id {d.get('user_id')}), доступы: {d.get('scope') or '—'}; ключ продлевается сам"
 
 
+def can_wall() -> bool:
+    """FIX-66 (18.12): VK выдал приложению доступ wall — с ним бот публикует на стены групп от имени группы
+    (с 25.11 ключом сообщества wall.post не работает: ошибка 5 invalid token type)."""
+    return "wall" in set((load().get("scope") or "").replace(",", " ").split())
+
+
 def can_photos() -> bool:
     """Есть ли у входа доступ к фото и стене (VK ID может выдать только vkid.personal_info)."""
     sc = set((load().get("scope") or "").replace(",", " ").split())
