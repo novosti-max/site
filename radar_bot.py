@@ -176,6 +176,16 @@ class Bot:
     def token(self, g):
         return self.secrets["vk"][g["slug"]]
 
+    def wall_token(self, g):
+        """FIX-66 (18.12): с 25.11 ВК не принимает wall.post/edit/delete с ключом сообщества (ошибка 5 invalid token
+        type). 18.12 VK выдал приложению «Радар постинг» доступ wall — стену ведём ключом входа админа (VK ID,
+        страница настройки, раздел 4), от имени группы. Нет такого входа — как раньше, ключом группы."""
+        if vkid.can_wall():
+            t = vkid.token()
+            if t:
+                return t
+        return self.token(g)
+
     # --- подготовка
     def resolve_chats(self):
         """Списка каналов у MAX API нет: chat_id канала узнаём из событий (бот добавлен / новый пост)
@@ -218,7 +228,7 @@ class Bot:
         params = {"owner_id": -int(g["gid"]), "from_group": 1, "message": text}
         if attachment:
             params["attachments"] = attachment
-        res = vk_call("wall.post", self.token(g), **params)
+        res = vk_call("wall.post", self.wall_token(g), **params)
         kind_att = (" с карточкой" if attachment in (g.get("cards") or {}).values() else " с фото") if attachment else ""   # FIX-17
         log.info("опубликовано в %s (пост %s)%s: %s", g["vk"], res.get("post_id"), kind_att,
                  text.replace("\n", " / ")[:90])
@@ -676,11 +686,11 @@ class Bot:
             if f.get("delete"):
                 if self.dry:
                     return f"пробно: удалил бы пост {pid} в {g['vk']}"
-                vk_call("wall.delete", self.token(g), owner_id=owner, post_id=pid)
+                vk_call("wall.delete", self.wall_token(g), owner_id=owner, post_id=pid)
                 return f"удалён пост {pid} в {g['vk']}"
             post = None
             for off in (0, 100):
-                items = vk_call("wall.get", self.token(g), owner_id=owner, count=100, offset=off).get("items", [])
+                items = vk_call("wall.get", self.wall_token(g), owner_id=owner, count=100, offset=off).get("items", [])
                 post = next((it for it in items if it.get("id") == pid), None)
                 if post or len(items) < 100:
                     break
@@ -702,7 +712,7 @@ class Bot:
                 return "ошибка: у поста не останется ни текста, ни вложений"
             if self.dry:
                 return f"пробно: исправил бы пост {pid} в {g['vk']}"
-            vk_call("wall.edit", self.token(g), owner_id=owner, post_id=pid, message=text,
+            vk_call("wall.edit", self.wall_token(g), owner_id=owner, post_id=pid, message=text,
                     **({"attachments": att} if att else {}))   # без attachments ВК убирает вложения
             return f"исправлен пост {pid} в {g['vk']}" + (f" (карточка: {card})" if card else "")
         except Exception as e:
