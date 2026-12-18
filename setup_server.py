@@ -287,8 +287,10 @@ class H(BaseHTTPRequestHandler):
         msg = "Сохранено. Бот перезапустится с новыми настройками в течение минуты."
         if len(p) == 2 and p[0] == "test":
             g = next((g for g in cfg()["groups"] if g["slug"] == p[1]), None)
-            if g and s["vk"].get(g["slug"]):
-                ok, text = test_post(g, s["vk"][g["slug"]])
+            # FIX-66: проверка публикации — тем ключом, которым публикует бот (вход админа VK ID, если у него есть wall)
+            tok = (vkid.token() if vkid.can_wall() else None) or s["vk"].get(g["slug"]) if g else None
+            if g and tok:
+                ok, text = test_post(g, tok)
                 msg = f"{g['city']}: {'✓' if ok else '✗'} {text}"
         self.send(303, "", headers={"Location": f"/{self.key()}/?m=" + urllib.parse.quote(msg)})
 
