@@ -671,7 +671,11 @@ class Bot:
             fid = str((f or {}).get("id") or "")
             if not fid or fid in done:
                 continue
-            res = self.apply_fix(f)
+            if f.get("group") == "all":   # FIX-67: одна запись на все работающие группы ВК
+                res = "; ".join(self.apply_fix(dict(f, group=g["slug"])) for g in self.groups
+                                if self.secrets.get("vk", {}).get(g["slug"]))
+            else:
+                res = self.apply_fix(f)
             log.info("исправление %s: %s", fid, res)
             if not self.dry:
                 done[fid] = res[:200]
@@ -679,6 +683,8 @@ class Bot:
 
     def apply_fix(self, f):
         g = next((x for x in self.groups if f.get("group") in (x["slug"], x["vk"])), None)
+        if g and (f.get("new_post") or f.get("unpin")):
+            return self.apply_wall_action(g, f)
         if not g or not f.get("post"):
             return "ошибка: не найдена группа или не указан пост"
         pid, owner = int(f["post"]), -int(g["gid"])
@@ -717,6 +723,34 @@ class Bot:
             return f"исправлен пост {pid} в {g['vk']}" + (f" (карточка: {card})" if card else "")
         except Exception as e:
             return f"ошибка: {e}"[:200]
+
+    def apply_wall_action(self, g, f):
+        """FIX-67 (19.12): записи fixes.yaml без номера поста.
+        unpin: «метка» — открепить закреплённый пост группы, если в его тексте есть метка (иначе ничего не трогаем);
+        new_post: текст — опубликовать пост от имени группы (pin: true — и закрепить)."""
+        owner = -int(g["gid"])
+        try:
+            if f.get("unpin"):
+                items = vk_call("wall.get", self.wall_token(g), owner_id=owner, count=5).get("items", [])
+                post = next((it for it in items if it.get("is_pinned")), None)
+                if not post:
+                    return f"{g['vk']}: закреплённого поста нет"
+                if str(f["unpin"]).lower() not in (post.get("text") or "").lower():
+                    return f"{g['vk']}: закреплён другой пост ({post.get('id')}) — не трогаю"
+                if self.dry:
+                    return f"{g['vk']}: пробно: открепил бы пост {post.get('id')}"
+                vk_call("wall.unpin", self.wall_token(g), owner_id=owner, post_id=post["id"])
+                return f"{g['vk']}: откреплён пост {post['id']}"
+            text = str(f["new_post"]).rstrip()
+            if self.dry:
+                return f"{g['vk']}: пробно: опубликовал бы пост «{text[:40]}…»"
+            res = vk_call("wall.post", self.wall_token(g), owner_id=owner, from_group=1, message=text)
+            pid = res.get("post_id")
+            if f.get("pin") and pid:
+                vk_call("wall.pin", self.wall_token(g), owner_id=owner, post_id=pid)
+            return f"{g['vk']}: опубликован пост {pid}" + (" и закреплён" if f.get("pin") else "")
+        except Exception as e:
+            return f"{g['vk']}: ошибка: {e}"[:200]
 
     def run(self):
         self.cleanup_once()
