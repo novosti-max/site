@@ -683,7 +683,7 @@ class Bot:
 
     def apply_fix(self, f):
         g = next((x for x in self.groups if f.get("group") in (x["slug"], x["vk"])), None)
-        if g and (f.get("new_post") or f.get("unpin")):
+        if g and (f.get("new_post") or f.get("unpin") or f.get("pin_match")):
             return self.apply_wall_action(g, f)
         if not g or not f.get("post"):
             return "ошибка: не найдена группа или не указан пост"
@@ -730,6 +730,15 @@ class Bot:
         new_post: текст — опубликовать пост от имени группы (pin: true — и закрепить)."""
         owner = -int(g["gid"])
         try:
+            if f.get("pin_match"):   # FIX-68: закрепить последний пост группы, в тексте которого есть метка
+                items = vk_call("wall.get", self.wall_token(g), owner_id=owner, count=20).get("items", [])
+                post = next((it for it in items if str(f["pin_match"]).lower() in (it.get("text") or "").lower()), None)
+                if not post:
+                    return f"{g['vk']}: пост с «{f['pin_match']}» не найден в последних 20"
+                if self.dry:
+                    return f"{g['vk']}: пробно: закрепил бы пост {post['id']}"
+                vk_call("wall.pin", self.wall_token(g), owner_id=owner, post_id=post["id"])
+                return f"{g['vk']}: закреплён пост {post['id']}"
             if f.get("unpin"):
                 items = vk_call("wall.get", self.wall_token(g), owner_id=owner, count=5).get("items", [])
                 post = next((it for it in items if it.get("is_pinned")), None)
